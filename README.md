@@ -1,26 +1,65 @@
-# Track It 💸
+<div align="center">
 
-A minimal, distraction-free personal finance and monthly money tracker designed to help you watch where every rupee goes and actually build savings—without overwhelming spreadsheets or intrusive ads.
+<img src="logo.png" alt="TrackIt Logo" width="130" />
 
-Crafted with a signature **Liquid Glass** aesthetic, **Track It** blends fluid translucent surfaces and deep dark modes with hyper-practical daily tracking tools.
+# TrackIt
+
+**Zero-effort expense tracking for the UPI era.**  
+*No manual typing. No raw SMS uploads. Just automatic, offline-first clarity.*
+
+<p>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
+  <img src="https://img.shields.io/badge/Kotlin-2.0+-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Cloud-Firebase%20Spark-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase Spark" />
+  <img src="https://img.shields.io/badge/Local%20DB-Room-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="Room Database" />
+</p>
+
+<p>
+  <a href="#-the-problem">Why TrackIt?</a> •
+  <a href="#-core-features">Features</a> •
+  <a href="#-how-it-works">How It Works</a> •
+  <a href="#-screenshots">Screenshots</a> •
+  <a href="#-tech-stack">Tech Stack</a> •
+  <a href="#-getting-started">Getting Started</a>
+</p>
 
 ---
 
-## ✨ Key Features
+</div>
 
-* **Liquid Glass Aesthetic:** Sleek, translucent frosted-glass cards, fluid animations, and a high-contrast dark UI that feels effortless to use every day.
-* **Live Expense Meter:** Visualizes your monthly burn rate in real time so you know at a glance whether you are in the safe zone or approaching your threshold.
-* **Smart Expense Limits:** Set custom monthly or category-wise spending caps and get clear visual feedback before you overspend.
-* **Interactive Calendar View:** Track your financial habits day-by-day—spot high-spend weekends, zero-spend streaks, and recurring bills on a clean monthly grid.
-* **Fast Entry & Breakdown:** Log expenses in seconds and get clean insights into where your money is going so you can cut waste and boost savings.
-* **100% Local & Private:** Your financial data stays strictly on your device—no bank logins, no cloud snooping, and zero bloat.
+## 💡 The Problem
 
----
+Most expense trackers get uninstalled within a week for one simple reason: **manual entry is exhausting.**  
+When you live on UPI, cards, and net banking, nobody wants to buy chai for ₹15 and then open a separate app just to log it.
 
-## 🎯 Built For
-Anyone who wants complete clarity over their monthly cash flow through a fast, minimalist interface that makes saving money feel intuitive rather than a chore.
+**TrackIt flips the workflow.** Open it after a day—or a whole week—and your ledger is already waiting for you.
 
 ---
 
-## 🚀 Status
-In active development. Core tracking, Liquid Glass UI, expense limits, and calendar view are being refined for v1 release.
+## ✨ Core Features
+
+| Feature | What It Does |
+| :--- | :--- |
+| **📩 Auto Bank SMS Parsing** | Reads official bank debit/credit SMS alerts locally on your device and logs transactions automatically in the background. |
+| **🛡️ Scam & Spam Filtering** | Rejects random 10-digit senders, phishing links, OTPs, and fake *"₹10,00,000 credited"* texts. Borderline messages go to a **Needs Review** quarantine tab. |
+| **📸 Batch Screenshot Import** | Paste or pick a UPI transaction history screenshot—on-device OCR extracts rows, ignores `Failed` / `Pending` entries, and discards the image immediately. |
+| **🔁 Smart Deduplication** | Deterministic hashing ensures a transaction captured by both SMS and a screenshot is **never counted twice**. |
+| **⚡ Offline-First Architecture** | Powered by Room Database. Every screen opens instantaneously with zero internet required. |
+| **☁️ ₹0 Google Backup & Sync** | Sign in with Google to sync structured ledger rows (amount, merchant, direction, timestamp) to Cloud Firestore—never raw SMS text or images. |
+
+---
+
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+    A[📩 Bank SMS] --> C{Scam & Sender Gate}
+    B[📸 UPI History Screenshot] --> D[On-Device ML Kit OCR]
+    C -->|Verified| E[Deduplication Hash]
+    C -->|Suspicious| Q[⚠️ Needs Review]
+    D -->|Status Filtered| E
+    E --> F[(Room Local DB)]
+    F <-->|Optional Sync| G[(Firebase Firestore)]
+
+    
