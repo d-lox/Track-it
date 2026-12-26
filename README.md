@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="no.png" alt="TrackIt Logo" width="130" />
+<img src="No.png" alt="TrackIt Logo" width="130" />
 
 # TrackIt
 
