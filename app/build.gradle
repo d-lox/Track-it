@@ -17,27 +17,30 @@ android {
         versionName "1.0"
     }
 
+    signingConfigs {
+        release {
+            storeFile file("../trackit-release.jks")
+            storeType = "PKCS12"
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "trackit123"
+            keyAlias = System.getenv("KEYALIAS") ?: "trackit"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "trackit123"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            signingConfig signingConfigs.getByName("release")
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions {
         jvmTarget = "17"
-    }
-}
-
-def releaseSigningConfig = signingConfigs.create("release")
-releaseSigningConfig.storeFile = file("../trackit-release.jks")
-releaseSigningConfig.storeType = "PKCS12"
-releaseSigningConfig.storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "trackit123"
-releaseSigningConfig.keyAlias = System.getenv("KEYALIAS") ?: "trackit"
-releaseSigningConfig.keyPassword = System.getenv("KEY_PASSWORD") ?: "trackit123"
-
-android.buildTypes {
-    release {
-        isMinifyEnabled false
-        proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-        signingConfig releaseSigningConfig
     }
 }
 
