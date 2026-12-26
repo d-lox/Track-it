@@ -1,0 +1,64 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.kapt"
+    id "org.jetbrains.kotlin.plugin.compose"
+}
+
+android {
+    namespace "com.trackit"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.trackit"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+def releaseSigningConfig = signingConfigs.create("release")
+releaseSigningConfig.storeFile = file("../trackit-release.jks")
+releaseSigningConfig.storeType = "PKCS12"
+releaseSigningConfig.storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "trackit123"
+releaseSigningConfig.keyAlias = System.getenv("KEYALIAS") ?: "trackit"
+releaseSigningConfig.keyPassword = System.getenv("KEY_PASSWORD") ?: "trackit123"
+
+android.buildTypes {
+    release {
+        isMinifyEnabled false
+        proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        signingConfig releaseSigningConfig
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:1.13.1"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7"
+    implementation "androidx.activity:activity-compose:1.9.3"
+    implementation "androidx.activity:activity-ktx:1.9.3"
+    implementation "androidx.compose:compose-bom:2024.12.01"
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.ui:ui-tooling-preview"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.navigation:navigation-compose:2.8.5"
+    implementation "androidx.room:room-runtime:2.6.1"
+    implementation "androidx.room:room-ktx:2.6.1"
+    kapt "androidx.room:room-compiler:2.6.1"
+    implementation "androidx.work:work-runtime-ktx:2.9.1"
+    implementation "com.google.mlkit:text-recognition:16.0.0"
+    implementation "com.google.firebase:firebase-auth:24.1.0"
+    implementation "com.google.firebase:firebase-firestore:25.1.1"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"
+    debugImplementation "androidx.compose.ui:ui-tooling"
+}

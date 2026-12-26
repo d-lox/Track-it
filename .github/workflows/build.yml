@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build TrackIt APK
 
 on:
   push:
@@ -8,60 +8,23 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18'
-
-      - name: Setup Java
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-
-      - name: Install dependencies
-        run: |
-          npm install
-          npm install @capacitor/assets --save-dev
-
-      - name: Prepare Web Directory
-        run: |
-          mkdir -p www
-          cp -r css www/ 2>/dev/null || true
-          cp *.png www/
-          if [ -f Index.html ]; then cp Index.html www/index.html; fi
-          if [ -f index.html ]; then cp index.html www/index.html; fi
-          if [ -f manifest.json ]; then cp manifest.json www/; fi
-          if [ -f mainfest.json ]; then cp mainfest.json www/manifest.json; fi
-
-      - name: Add Android Platform
-        run: npx cap add android
-
-      - name: Generate App Icons
-        run: |
-          # This creates the icon folders and uses Yes.png to build the app icon
-          mkdir -p assets
-          cp Yes.png assets/icon-only.png
-          cp Yes.png assets/icon-foreground.png
-          cp Yes.png assets/icon-background.png
-          npx capacitor-assets generate --android
-
-      - name: Sync Web Code to Android
-        run: npx cap sync android
-
-      - name: Build APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYALIAS: ${{ secrets.KEYALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TrackIt-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: trackit-release-apk
+          path: app/build/outputs/apk/release/*.apk
