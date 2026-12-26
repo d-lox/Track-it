@@ -66,12 +66,11 @@ class MainActivity : ComponentActivity() {
         viewModel.onAppResume()
     }
 
+    @Suppress("DEPRECATION")
     private fun shareUriFrom(intent: Intent?): Uri? {
         if (intent?.action != Intent.ACTION_SEND) return null
         if (!(intent.type ?: return null).startsWith("image/")) return null
-        return runCatching {
-            ContextCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        }.getOrNull()
+        return runCatching { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()
     }
 }
 
