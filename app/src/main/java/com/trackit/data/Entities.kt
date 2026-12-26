@@ -1,4 +1,4 @@
-package com.trackit
+package com.trackit.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

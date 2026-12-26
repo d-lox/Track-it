@@ -1,36 +1,31 @@
-package com.trackit
+package com.trackit.data
 
 import android.content.Context
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
+/**
+ * Shared entry point for both the live SMS receiver and the manual inbox scan.
+ * Runs entirely on-device and writes only structured rows to Room.
+ */
 object SmsIngestion {
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
-    fun handle(context: Context, sender: String?, body: String?, receivedAt: Long) {
-        scope.launch {
-            val app = context.applicationContext as TrackItApp
-            val result = SmsParser.parse(sender ?: "", body ?: "", receivedAt, SettingsStore.getAllowedSenders(context))
-            when (result) {
-                is SmsParseResult.Accepted -> {
-                    val existing = app.transactionDao.findByFingerprint(result.transaction.fingerprint)
-                    if (existing.isNullOrEmpty()) {
-                        app.transactionDao.insert(result.transaction)
-                        Log.d("TrackIt", "Inserted transaction ${result.transaction.id}")
-                    }
-                }
-                is SmsParseResult.NeedsReview -> {
-                    val existing = app.quarantineSmsDao.findById(result.entity.id)
-                    if (existing == null) {
-                        app.quarantineSmsDao.insert(result.entity)
-                    }
-                }
-                SmsParseResult.Rejected -> {
-                    // Dropped by the fraud gate.
-                }
+    suspend fun handle(context: Context, sender: String?, body: String?, receivedAt: Long) {
+        if (sender.isNullOrBlank() || body.isNullOrBlank()) return
+        val appContext = context.applicationContext
+        val db = AppDatabase.getInstance(appContext)
+        val result = SmsParser.parse(sender, body, receivedAt, SettingsStore.getAllowedSenders(appContext))
+        when (result) {
+            is SmsParseResult.Accepted -> {
+                // The deterministic fingerprint is also the primary key, so
+                // re-scanning the inbox can never double-count a transaction.
+                db.transactionDao().insert(result.transaction)
+                Log.d("TrackIt", "SMS accepted: ${result.transaction.id}")
+            }
+            is SmsParseResult.NeedsReview -> {
+                db.quarantineSmsDao().insert(result.entity)
+                Log.d("TrackIt", "SMS quarantined: ${result.entity.reason}")
+            }
+            SmsParseResult.Rejected -> {
+                Log.d("TrackIt", "SMS rejected by fraud gate")
             }
         }
     }

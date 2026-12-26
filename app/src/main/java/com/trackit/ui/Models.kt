@@ -1,8 +1,7 @@
 package com.trackit.ui
 
-import com.trackit.Direction
-import com.trackit.data.OcrRow
-import com.trackit.TransactionSource
+import com.trackit.data.Direction
+import com.trackit.data.TransactionSource
 
 enum class SourceFilter {
     ALL,
@@ -31,12 +30,28 @@ data class UiQuarantine(
     val parsedDirection: String?
 )
 
+data class OcrPreviewItem(
+    val merchant: String,
+    val amount: Double,
+    val direction: Direction,
+    val occurredAt: Long,
+    val fingerprint: String,
+    val accountHint: String
+)
+
 data class UiState(
-    val transactions: List<UiTransaction>,
-    val quarantine: List<UiQuarantine>,
-    val query: String,
-    val sourceFilter: SourceFilter,
-    val darkTheme: Boolean,
-    val ocrPreview: List<OcrRow>,
-    val ocrSelected: Set<Int>
+    val transactions: List<UiTransaction> = emptyList(),
+    val quarantine: List<UiQuarantine> = emptyList(),
+    val query: String = "",
+    val sourceFilter: SourceFilter = SourceFilter.ALL,
+    val themeMode: String = "system",
+    val ocrPreview: List<OcrPreviewItem> = emptyList(),
+    val ocrSelected: Set<Int> = emptySet(),
+    val smsAutoSync: Boolean = true,
+    val allowedSenders: Set<String> = emptySet(),
+    val userEmail: String? = null,
+    val uid: String? = null,
+    val firebaseConfigured: Boolean = false,
+    val syncing: Boolean = false,
+    val statusMessage: String = ""
 )

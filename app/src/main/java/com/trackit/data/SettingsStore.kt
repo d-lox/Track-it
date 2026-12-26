@@ -1,4 +1,4 @@
-package com.trackit
+package com.trackit.data
 
 import android.content.Context
 import android.content.SharedPreferences
