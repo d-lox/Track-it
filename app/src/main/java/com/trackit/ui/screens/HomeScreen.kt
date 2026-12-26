@@ -34,7 +34,7 @@ fun HomeScreen(
     onAddManual: () -> Unit
 ) {
     val filtered = state.transactions.filter {
-        (state.sourceFilter == SourceFilter.ALL || it.source == state.sourceFilter) &&
+        (state.sourceFilter == SourceFilter.ALL || it.source.name == state.sourceFilter.name) &&
         (state.query.isEmpty() || it.merchant.contains(state.query, ignoreCase = true) || it.accountHint.contains(state.query, ignoreCase = true))
     }
     val totalSpent = filtered.filter { it.direction == Direction.DEBIT }.sumOf { it.amount }

@@ -55,6 +55,7 @@ fun TrackItAppRoot(viewModel: TrackItViewModel) {
     val state = viewModel.state.collectAsState().value
     val navController = rememberNavController()
     val context = LocalContext.current
+    var showAddManual by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -91,7 +92,7 @@ fun TrackItAppRoot(viewModel: TrackItViewModel) {
                     onQueryChange = viewModel::setQuery,
                     onSourceFilterChange = viewModel::setSourceFilter,
                     onScanScreenshot = { imageLauncher.launch("image/*") },
-                    onAddManual = { AddManualDialog(viewModel) { } }
+                    onAddManual = { showAddManual = true }
                 )
             }
             composable("quarantine") {
@@ -107,6 +108,9 @@ fun TrackItAppRoot(viewModel: TrackItViewModel) {
             composable("settings") {
                 SettingsScreen(viewModel)
             }
+        }
+        if (showAddManual) {
+            AddManualDialog(viewModel) { showAddManual = false }
         }
     }
 }

@@ -16,16 +16,16 @@ object SmsIngestion {
             val result = SmsParser.parse(sender ?: "", body ?: "", receivedAt, SettingsStore.getAllowedSenders(context))
             when (result) {
                 is SmsParseResult.Accepted -> {
-                    val existing = app.transactionDao().findByFingerprint(result.transaction.fingerprint)
+                    val existing = app.transactionDao.findByFingerprint(result.transaction.fingerprint)
                     if (existing.isNullOrEmpty()) {
-                        app.transactionDao().insert(result.transaction)
+                        app.transactionDao.insert(result.transaction)
                         Log.d("TrackIt", "Inserted transaction ${result.transaction.id}")
                     }
                 }
                 is SmsParseResult.NeedsReview -> {
-                    val existing = app.quarantineSmsDao().findById(result.entity.id)
+                    val existing = app.quarantineSmsDao.findById(result.entity.id)
                     if (existing == null) {
-                        app.quarantineSmsDao().insert(result.entity)
+                        app.quarantineSmsDao.insert(result.entity)
                     }
                 }
                 SmsParseResult.Rejected -> {

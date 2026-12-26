@@ -2,6 +2,7 @@ package com.trackit.ui
 
 import android.app.Application
 import android.content.pm.PackageManager
+import android.Manifest
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,8 +45,8 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
 
     fun refresh() {
         viewModelScope.launch {
-            val txs = withContext(Dispatchers.IO) { app.transactionDao().observeAll().first() }
-            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao().observeAll().first() }
+            val txs = withContext(Dispatchers.IO) { app.transactionDao.observeAll().first() }
+            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao.observeAll().first() }
             _state.update {
                 it.copy(
                     transactions = txs.map { toUi(it) },
@@ -83,7 +84,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
 
     fun approveQuarantine(id: String) {
         viewModelScope.launch {
-            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao().findById(id) } ?: return@launch
+            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao.findById(id) } ?: return@launch
             if (q.parsedAmount != null && q.parsedDirection != null) {
                 val direction = try {
                     Direction.valueOf(q.parsedDirection)
@@ -102,17 +103,17 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                     updatedAt = q.receivedAt,
                     isSynced = false
                 )
-                withContext(Dispatchers.IO) { app.transactionDao().insert(tx) }
+                withContext(Dispatchers.IO) { app.transactionDao.insert(tx) }
             }
-            withContext(Dispatchers.IO) { app.quarantineSmsDao().delete(q) }
+            withContext(Dispatchers.IO) { app.quarantineSmsDao.delete(q) }
             refresh()
         }
     }
 
     fun dismissQuarantine(id: String) {
         viewModelScope.launch {
-            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao().findById(id) } ?: return@launch
-            withContext(Dispatchers.IO) { app.quarantineSmsDao().delete(q) }
+            val q = withContext(Dispatchers.IO) { app.quarantineSmsDao.findById(id) } ?: return@launch
+            withContext(Dispatchers.IO) { app.quarantineSmsDao.delete(q) }
             refresh()
         }
     }
@@ -120,7 +121,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
     fun addManualTransaction(amount: Double, direction: Direction, merchant: String, occurredAt: Long, accountHint: String) {
         viewModelScope.launch {
             val fingerprint = Fingerprint.compute(amount, direction, occurredAt / 60000, accountHint)
-            val exists = withContext(Dispatchers.IO) { app.transactionDao().findByFingerprint(fingerprint) }
+            val exists = withContext(Dispatchers.IO) { app.transactionDao.findByFingerprint(fingerprint) }
             if (exists.isNullOrEmpty()) {
                 val tx = TransactionEntity(
                     id = UUID.randomUUID().toString(),
@@ -134,7 +135,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                     updatedAt = occurredAt,
                     isSynced = false
                 )
-                withContext(Dispatchers.IO) { app.transactionDao().insert(tx) }
+                withContext(Dispatchers.IO) { app.transactionDao.insert(tx) }
             }
             refresh()
         }
@@ -144,7 +145,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
         if (bitmap == null) return
         viewModelScope.launch {
             val rows = withContext(Dispatchers.IO) { OcrService.extractRows(bitmap, app.applicationContext) }
-            val existing = withContext(Dispatchers.IO) { app.transactionDao().observeAll().first() }
+            val existing = withContext(Dispatchers.IO) { app.transactionDao.observeAll().first() }
             val seenFingerprints = existing.map { it.fingerprint }.toSet()
             val newRows = rows.filter { row ->
                 val fp = Fingerprint.compute(row.amount, row.direction, 0, "OCR")
@@ -170,7 +171,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
             for (idx in selected) {
                 val row = _state.value.ocrPreview[idx]
                 val fingerprint = Fingerprint.compute(row.amount, row.direction, 0, "OCR")
-                val exists = withContext(Dispatchers.IO) { app.transactionDao().findByFingerprint(fingerprint) }
+                val exists = withContext(Dispatchers.IO) { app.transactionDao.findByFingerprint(fingerprint) }
                 if (exists.isNullOrEmpty()) {
                     val tx = TransactionEntity(
                         id = UUID.randomUUID().toString(),
@@ -184,7 +185,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                         updatedAt = System.currentTimeMillis(),
                         isSynced = false
                     )
-                    withContext(Dispatchers.IO) { app.transactionDao().insert(tx) }
+                    withContext(Dispatchers.IO) { app.transactionDao.insert(tx) }
                 }
             }
             _state.update { it.copy(ocrPreview = emptyList(), ocrSelected = emptySet()) }
@@ -194,7 +195,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
 
     fun rescanInbox() {
         val context = getApplication<TrackItApp>().applicationContext
-        if (ContextCompat.checkSelfPermission(context, PackageManager.PERMISSION.READ_SMS) != PackageManager.PERMISSION_GRANTED) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { InboxScanner.scan(context) }
             refresh()
@@ -203,11 +204,11 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncNow() {
         viewModelScope.launch {
-            val unsynced = withContext(Dispatchers.IO) { app.transactionDao().observeAll().first().filter { !it.isSynced } }
+            val unsynced = withContext(Dispatchers.IO) { app.transactionDao.observeAll().first().filter { !it.isSynced } }
             if (unsynced.isNotEmpty()) {
                 com.trackit.FirebaseSync.syncTransactions(unsynced)
                 for (t in unsynced) {
-                    withContext(Dispatchers.IO) { app.transactionDao().update(t.copy(isSynced = true)) }
+                    withContext(Dispatchers.IO) { app.transactionDao.update(t.copy(isSynced = true)) }
                 }
                 refresh()
             }

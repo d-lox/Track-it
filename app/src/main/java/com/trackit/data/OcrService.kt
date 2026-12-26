@@ -2,11 +2,11 @@ package com.trackit.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.google.mlkit.textrecognition.InputImage
-import com.google.mlkit.textrecognition.LanguageModelOptions
-import com.google.mlkit.textrecognition.TextRecognizer
-import com.google.mlkit.textrecognition.TextRecognizerOptions
-import com.google.mlkit.textrecognition.TextValue
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizerOptions
 
 data class OcrRow(
     val merchant: String,
@@ -17,44 +17,30 @@ data class OcrRow(
 
 object OcrService {
     fun extractRows(bitmap: Bitmap, context: Context): List<OcrRow> {
-        val options = TextRecognizerOptions.newBuilder(
-            LanguageModelOptions.newBuilder(LanguageModelOptions.Language.ENG)
-        ).build()
-        val recognizer = TextRecognizer.create(context, options)
-        val image = InputImage.fromBitmap(bitmap)
-        val result = recognizer.process(image)
-        val texts = result?.textBlocks?.flatMap { block -> block.lines } ?: emptyList()
-        return groupIntoRows(texts).mapNotNull { row -> rowToOcr(row) }
-    }
-
-    private fun groupIntoRows(texts: List<TextValue>): List<List<TextValue>> {
-        val sorted = texts.sortedBy { it.boundingBox?.top ?: 0L }
-        val rows = mutableListOf<List<TextValue>>()
-        var current = mutableListOf<TextValue>()
-        var lastTop = 0L
-        for (t in sorted) {
-            if (current.isNotEmpty() && (t.boundingBox?.top ?: 0L) - lastTop > 25) {
-                rows.add(current)
-                current = mutableListOf()
-            }
-            current.add(t)
-            lastTop = t.boundingBox?.top ?: 0L
+        val inputImage = InputImage.fromBitmap(bitmap, 0)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val task = recognizer.process(inputImage)
+        val text: Text? = Tasks.await(task)
+        if (text == null) return emptyList()
+        return text.textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line -> rowFromLine(line) }
         }
-        if (current.isNotEmpty()) rows.add(current)
-        return rows
     }
 
-    private fun rowToOcr(row: List<TextValue>): OcrRow? {
-        val allText = row.joinToString(" ") { it.text }
-        val lower = allText.lowercase()
+    private fun rowFromLine(line: com.google.mlkit.vision.text.Text.Line): OcrRow? {
+        val lower = line.text.lowercase()
         if (lower.contains("failed") || lower.contains("pending") || lower.contains("reversed")) return null
-        val amountMatch = Regex("(?:₹|Rs\\.?|INR)\\s?([\\d,]+(?:\\.\\d+)?)").find(allText) ?: return null
+        val amountMatch = Regex("(?:₹|Rs\\.?|INR)\\s?([\\d,]+(?:\\.\\d+)?)").find(line.text) ?: return null
         val amount = amountMatch.groupValues[1].replace(",", "").toDouble()
         val direction = if (lower.contains("dr") || lower.contains("debit")) com.trackit.Direction.DEBIT else com.trackit.Direction.CREDIT
-        val amountDigits = amountMatch.groupValues[1].replace(",", "")
-        val merchant = row.map { it.text }.filter { t ->
-            !t.contains(amountDigits) && !listOf("Dr", "Dr.", "Cr", "Credit", "Debit").any { d -> t.contains(d, ignoreCase = true) }
-        }.joinToString(" ").trim()
+        val merchant = line.text
+            .replace(amountMatch.groupValues[1], "")
+            .replace("Dr", "")
+            .replace("Dr.", "")
+            .replace("Cr", "")
+            .replace("Credit", "")
+            .replace("Debit", "")
+            .trim()
         return OcrRow(merchant.ifEmpty { "UPI transaction" }, amount, direction, "OK")
     }
 }

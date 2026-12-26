@@ -2,7 +2,6 @@ package com.trackit
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import androidx.room.UniqueConstraint
 
 enum class Direction {
     DEBIT,
@@ -15,7 +14,7 @@ enum class TransactionSource {
     MANUAL
 }
 
-@Entity(tableName = "transactions", uniqueConstraints = [UniqueConstraint("fingerprint")])
+@Entity(tableName = "transactions")
 data class TransactionEntity(
     @PrimaryKey val id: String,
     val amount: Double,
