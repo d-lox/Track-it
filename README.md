@@ -10,7 +10,16 @@
 </div>
 
 TrackIt is an offline-first Android expense tracker built with Kotlin and Jetpack Compose (Material 3). It reads bank SMS alerts and UPI history screenshots **on-device**, filters scams and spam, stores everything in a local Room database, and optionally backs up structured ledger rows to Firebase Firestore (Spark / free plan).
+<p>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
+  <img src="https://img.shields.io/badge/Kotlin-2.0+-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Cloud-Firebase%20Spark-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase Spark" />
+  <img src="https://img.shields.io/badge/Local%20DB-Room-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="Room Database" />
+</p>
 
+<p>
+    
 ## Features
 
 | Feature | What it does |
