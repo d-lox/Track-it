@@ -42,6 +42,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.trackit.data.Direction
 import com.trackit.ui.AddManualDialog
+import com.trackit.ui.OcrDebugDialog
 import com.trackit.ui.OcrPreviewDialog
 import com.trackit.ui.TrackItTheme
 import com.trackit.ui.TrackItViewModel
@@ -125,7 +126,6 @@ fun TrackItAppRoot(viewModel: TrackItViewModel) {
         imageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    // Lightweight feedback for transient messages (scan results, sync errors).
     var lastToast by remember { mutableStateOf("") }
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
@@ -228,8 +228,20 @@ fun TrackItAppRoot(viewModel: TrackItViewModel) {
                         items = state.ocrPreview,
                         selected = state.ocrSelected,
                         onToggle = viewModel::toggleOcrSelection,
+                        onUpdate = viewModel::updateOcrItem,
+                        onSelectAll = viewModel::selectAllOcrNonDuplicates,
+                        onClearSelection = viewModel::clearOcrSelection,
                         onConfirm = viewModel::confirmOcrSelection,
                         onCancel = viewModel::cancelOcrPreview
+                    )
+                }
+
+                state.ocrDebug?.let { debug ->
+                    OcrDebugDialog(
+                        debug = debug,
+                        onRetry = viewModel::retryLastScreenshot,
+                        onCopy = viewModel::copyOcrDebug,
+                        onDismiss = viewModel::dismissOcrDebug
                     )
                 }
             }

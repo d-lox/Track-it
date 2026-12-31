@@ -1,6 +1,8 @@
 package com.trackit.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
@@ -18,6 +20,7 @@ import com.trackit.data.Direction
 import com.trackit.data.Fingerprint
 import com.trackit.data.FirebaseSync
 import com.trackit.data.InboxScanner
+import com.trackit.data.OcrParseResult
 import com.trackit.data.OcrService
 import com.trackit.data.QuarantineSmsEntity
 import com.trackit.data.SettingsStore
@@ -44,6 +47,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
     private val connectivityManager =
         app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var lastScreenshotUri: Uri? = null
 
     init {
         val ctx = app.applicationContext
@@ -98,6 +102,13 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
     private fun toUi(q: QuarantineSmsEntity): UiQuarantine =
         UiQuarantine(q.id, q.sender, q.body, q.receivedAt, q.reason, q.parsedAmount, q.parsedDirection)
 
+    private fun semanticKey(amount: Double, direction: Direction, occurredAt: Long, merchant: String): String {
+        val amt = String.format(Locale.US, "%.2f", amount)
+        val bucket = occurredAt / 60000L
+        val norm = Fingerprint.normalizeMerchant(merchant)
+        return "${direction.name}|$amt|$bucket|$norm"
+    }
+
     // ---- Ledger filters ----
 
     fun setQuery(query: String) {
@@ -136,6 +147,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                 )
                 withContext(Dispatchers.IO) { app.transactionDao.insert(tx) }
                 _state.update { it.copy(statusMessage = "Added manually") }
+                maybeAutoSync()
             } else {
                 _state.update { it.copy(statusMessage = "Duplicate transaction ignored") }
             }
@@ -168,6 +180,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                 app.quarantineSmsDao.delete(q)
             }
             _state.update { it.copy(statusMessage = "Approved — moved to ledger") }
+            maybeAutoSync()
         }
     }
 
@@ -181,54 +194,110 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
     // ---- Screenshot OCR ----
 
     fun onScreenshot(uri: Uri) {
+        lastScreenshotUri = uri
         viewModelScope.launch {
-            val rows = withContext(Dispatchers.IO) {
+            val parseResult = withContext(Dispatchers.IO) {
                 val bitmap = runCatching {
                     app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-                if (bitmap == null) {
-                    null
-                } else {
-                    try {
-                        OcrService.extractRows(bitmap)
-                    } catch (e: Exception) {
-                        null
-                    } finally {
-                        bitmap.recycle()
-                    }
+                }.getOrNull() ?: return@withContext null
+                try {
+                    OcrService.parse(bitmap)
+                } catch (_: Exception) {
+                    OcrParseResult(
+                        rows = emptyList(),
+                        skippedFailed = 0,
+                        totalLines = 0,
+                        sampleLines = emptyList(),
+                        rawText = ""
+                    )
+                } finally {
+                    bitmap.recycle()
                 }
             }
-            if (rows == null) {
-                _state.update { it.copy(statusMessage = "Could not read that image") }
+            if (parseResult == null) {
+                _state.update {
+                    it.copy(
+                        ocrPreview = emptyList(),
+                        ocrSelected = emptySet(),
+                        ocrDebug = OcrDebugInfo(
+                            rawText = "",
+                            totalLines = 0,
+                            sampleLines = emptyList(),
+                            skippedFailed = 0,
+                            reason = "Could not read that image."
+                        ),
+                        statusMessage = "Could not read that image"
+                    )
+                }
                 return@launch
             }
+
             val existingFingerprints = withContext(Dispatchers.IO) {
                 app.transactionDao.allFingerprints().toSet()
             }
-            val preview = rows.map { row ->
-                val hint = "OCR:${row.merchant.lowercase(Locale.US).take(24)}"
+            val existingSemanticKeys = _state.value.transactions.map { tx ->
+                semanticKey(tx.amount, tx.direction, tx.occurredAt, tx.merchant)
+            }.toSet()
+
+            val seenFingerprints = existingFingerprints.toMutableSet()
+            val seenSemantic = existingSemanticKeys.toMutableSet()
+            val preview = parseResult.rows.map { row ->
+                val fp = Fingerprint.computeOcr(row.amount, row.direction, row.occurredAt, row.merchant)
+                val semantic = semanticKey(row.amount, row.direction, row.occurredAt, row.merchant)
+                val dupByFp = fp in seenFingerprints
+                val dupBySemantic = semantic in seenSemantic
+                val isDup = dupByFp || dupBySemantic
+                seenFingerprints.add(fp)
+                seenSemantic.add(semantic)
                 OcrPreviewItem(
                     merchant = row.merchant,
                     amount = row.amount,
                     direction = row.direction,
                     occurredAt = row.occurredAt,
-                    fingerprint = Fingerprint.compute(row.amount, row.direction, row.fingerprintEpochMinute, hint),
-                    accountHint = hint
+                    fingerprint = fp,
+                    accountHint = "OCR:${Fingerprint.normalizeMerchant(row.merchant).take(24)}",
+                    isDuplicate = isDup,
+                    duplicateReason = when {
+                        dupByFp -> "Already in ledger"
+                        dupBySemantic -> "Matches existing/duplicate row"
+                        else -> null
+                    }
                 )
-            }.filter { it.fingerprint !in existingFingerprints }.distinctBy { it.fingerprint }
+            }
+
+            val selected = preview.mapIndexedNotNull { index, item -> if (!item.isDuplicate) index else null }.toSet()
+            val debug = if (preview.isEmpty()) {
+                OcrDebugInfo(
+                    rawText = parseResult.rawText,
+                    totalLines = parseResult.totalLines,
+                    sampleLines = parseResult.sampleLines,
+                    skippedFailed = parseResult.skippedFailed,
+                    reason = when {
+                        parseResult.totalLines == 0 -> "OCR returned no readable text."
+                        parseResult.skippedFailed > 0 && parseResult.rows.isEmpty() -> "Only failed/pending rows were detected."
+                        else -> "OCR found text but no transaction rows matched."
+                    }
+                )
+            } else null
 
             _state.update {
                 it.copy(
                     ocrPreview = preview,
-                    ocrSelected = preview.indices.toSet(),
-                    statusMessage = if (preview.isEmpty()) {
-                        "No new transactions found in that screenshot"
-                    } else {
-                        "Found ${preview.size} new transaction(s)"
+                    ocrSelected = selected,
+                    ocrDebug = debug,
+                    statusMessage = when {
+                        preview.isEmpty() && parseResult.totalLines > 0 -> "No transactions matched (${parseResult.totalLines} OCR lines)"
+                        preview.isEmpty() -> "No text found in that screenshot"
+                        else -> "Found ${preview.size} row(s) (${selected.size} new)"
                     }
                 )
             }
         }
+    }
+
+    fun retryLastScreenshot() {
+        val uri = lastScreenshotUri ?: return
+        onScreenshot(uri)
     }
 
     fun toggleOcrSelection(index: Int) {
@@ -240,6 +309,50 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun selectAllOcrNonDuplicates() {
+        _state.update { current ->
+            current.copy(
+                ocrSelected = current.ocrPreview.mapIndexedNotNull { i, item -> if (!item.isDuplicate) i else null }.toSet()
+            )
+        }
+    }
+
+    fun clearOcrSelection() {
+        _state.update { it.copy(ocrSelected = emptySet()) }
+    }
+
+    fun updateOcrItem(index: Int, merchant: String, amount: Double, direction: Direction) {
+        _state.update { current ->
+            val items = current.ocrPreview.toMutableList()
+            val old = items.getOrNull(index) ?: return@update current
+            val fp = Fingerprint.computeOcr(amount, direction, old.occurredAt, merchant)
+            val existingFingerprints = current.transactions.map {
+                // for OCR rows fingerprint is stable; for others compute semantic
+                it.id
+            }.toSet() + current.transactions.map {
+                Fingerprint.computeOcr(it.amount, it.direction, it.occurredAt, it.merchant)
+            }.toSet()
+            val knownSemantic = current.transactions.map { semanticKey(it.amount, it.direction, it.occurredAt, it.merchant) }.toSet()
+            val otherPreviewSemantic = current.ocrPreview.mapIndexedNotNull { i, p -> if (i == index) null else semanticKey(p.amount, p.direction, p.occurredAt, p.merchant) }.toSet()
+            val semantic = semanticKey(amount, direction, old.occurredAt, merchant)
+            val duplicate = (fp in existingFingerprints && fp != old.fingerprint) || semantic in knownSemantic || semantic in otherPreviewSemantic
+            items[index] = old.copy(
+                merchant = merchant,
+                amount = amount,
+                direction = direction,
+                fingerprint = fp,
+                accountHint = "OCR:${Fingerprint.normalizeMerchant(merchant).take(24)}",
+                isDuplicate = old.isDuplicate || duplicate,
+                duplicateReason = when {
+                    old.isDuplicate -> old.duplicateReason
+                    duplicate -> "Matches another row"
+                    else -> null
+                }
+            )
+            current.copy(ocrPreview = items)
+        }
+    }
+
     fun confirmOcrSelection() {
         val current = _state.value
         val selected = current.ocrSelected.sorted().mapNotNull { idx -> current.ocrPreview.getOrNull(idx) }
@@ -247,7 +360,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
             val now = System.currentTimeMillis()
             val entities = selected.map { item ->
                 TransactionEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = item.fingerprint, // deterministic for OCR dedupe across imports/backups
                     amount = item.amount,
                     direction = item.direction,
                     merchant = item.merchant.ifBlank { "UPI transaction" },
@@ -259,21 +372,59 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
                     isSynced = false
                 )
             }
-            if (entities.isNotEmpty()) {
-                withContext(Dispatchers.IO) { app.transactionDao.insertAll(entities) }
+            val inserted = if (entities.isEmpty()) 0 else withContext(Dispatchers.IO) {
+                val before = app.transactionDao.allFingerprints().toSet()
+                app.transactionDao.insertAll(entities)
+                entities.count { it.fingerprint !in before }
             }
             _state.update {
                 it.copy(
                     ocrPreview = emptyList(),
                     ocrSelected = emptySet(),
-                    statusMessage = if (entities.isEmpty()) "" else "Saved ${entities.size} transaction(s)"
+                    ocrDebug = null,
+                    statusMessage = when {
+                        entities.isEmpty() -> "No rows selected"
+                        inserted == 0 -> "All selected rows were duplicates"
+                        else -> "Imported $inserted row(s)${if (inserted < entities.size) ", ${entities.size - inserted} duplicates skipped" else ""}"
+                    }
                 )
             }
+            if (inserted > 0) maybeAutoSync()
         }
     }
 
     fun cancelOcrPreview() {
-        _state.update { it.copy(ocrPreview = emptyList(), ocrSelected = emptySet()) }
+        _state.update { it.copy(ocrPreview = emptyList(), ocrSelected = emptySet(), ocrDebug = null) }
+    }
+
+    fun dismissOcrDebug() {
+        _state.update { it.copy(ocrDebug = null) }
+    }
+
+    fun copyOcrDebug() {
+        val debug = _state.value.ocrDebug ?: return
+        val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val payload = buildString {
+            appendLine("TrackIt OCR debug")
+            appendLine("Reason: ${debug.reason}")
+            appendLine("Lines: ${debug.totalLines}")
+            appendLine("Skipped failed/pending: ${debug.skippedFailed}")
+            appendLine()
+            appendLine("Sample lines:")
+            debug.sampleLines.forEach { appendLine("- $it") }
+            appendLine()
+            appendLine("Raw OCR text:")
+            appendLine(debug.rawText.ifBlank { "(empty)" })
+        }
+        cm.setPrimaryClip(ClipData.newPlainText("TrackIt OCR debug", payload))
+        _state.update { it.copy(statusMessage = "OCR debug copied") }
+    }
+
+    private fun maybeAutoSync() {
+        val current = _state.value
+        if (current.firebaseConfigured && current.uid != null && !current.syncing) {
+            syncNow()
+        }
     }
 
     // ---- SMS inbox scan ----
@@ -284,6 +435,7 @@ class TrackItViewModel(application: Application) : AndroidViewModel(application)
             try {
                 withContext(Dispatchers.IO) { InboxScanner.scan(app.applicationContext) }
                 _state.update { it.copy(statusMessage = "Inbox scan complete") }
+                maybeAutoSync()
             } catch (e: SecurityException) {
                 _state.update { it.copy(statusMessage = "SMS permission required to scan inbox") }
             } catch (e: Exception) {

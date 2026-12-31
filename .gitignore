@@ -3,3 +3,11 @@ build/
 local.properties
 *.iml
 app/google-services.json
+.DS_Store
+*.apk
+*.aab
+/app/src/main/jniLibs/*/libtrackit_core.so
+trackit_core/target/
+__pycache__/
+*.pyc
+analytics/out/

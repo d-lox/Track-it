@@ -36,7 +36,17 @@ data class OcrPreviewItem(
     val direction: Direction,
     val occurredAt: Long,
     val fingerprint: String,
-    val accountHint: String
+    val accountHint: String,
+    val isDuplicate: Boolean = false,
+    val duplicateReason: String? = null
+)
+
+data class OcrDebugInfo(
+    val rawText: String,
+    val totalLines: Int,
+    val sampleLines: List<String>,
+    val skippedFailed: Int,
+    val reason: String
 )
 
 data class UiState(
@@ -47,6 +57,7 @@ data class UiState(
     val themeMode: String = "system",
     val ocrPreview: List<OcrPreviewItem> = emptyList(),
     val ocrSelected: Set<Int> = emptySet(),
+    val ocrDebug: OcrDebugInfo? = null,
     val smsAutoSync: Boolean = true,
     val allowedSenders: Set<String> = emptySet(),
     val userEmail: String? = null,
